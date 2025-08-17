@@ -11,6 +11,8 @@ export async function POST(request: NextRequest) {
     tools,
     messages,
     stopWhen: stepCountIs(5),
+    toolChoice: 'required',
+    // system contém instruções fixas para o comportamento da IA
     system: `
       Sempre responda em markdown sem aspas no início ou fim da mensagem.
     `,
