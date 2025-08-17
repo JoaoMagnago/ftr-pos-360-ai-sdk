@@ -1,48 +1,68 @@
-'use client'
+'use client';
 
-import { Bot, User2 } from "lucide-react";
-import { ChatScrollToBottomButton } from "./chat-scroll-to-bottom-button";
-import { useEffect, useRef } from "react";
-import { MessageInput } from "./message-input";
-import { Markdown } from "./markdown";
-import { useChat } from '@ai-sdk/react'
-import { ToolLoading } from "./tool-loading";
-import { GithubProfile } from "./github-profile";
+import { useChat } from '@ai-sdk/react';
+import { DefaultChatTransport } from 'ai';
+import { Bot, User2 } from 'lucide-react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { ChatScrollToBottomButton } from './chat-scroll-to-bottom-button';
+import { GithubProfile } from './github-profile';
+import { Markdown } from './markdown';
+import { MessageInput } from './message-input';
+import { ToolLoading } from './tool-loading';
 
 export function Chat() {
-  const { messages, input, handleInputChange, handleSubmit, status } = useChat({
-    api: '/api/ai'
-  })
+  const [input, setInput] = useState('');
+  const { messages, sendMessage } = useChat({
+    transport: new DefaultChatTransport({ api: '/api/ai' }),
+  });
 
-  const containerRef = useRef<HTMLDivElement>(null)
-  const bottomRef = useRef<HTMLDivElement>(null)
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    sendMessage({ text: input });
+    setInput('');
+  };
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (containerRef.current) {
       containerRef.current.scrollTo({
         top: containerRef.current.scrollHeight,
-        behavior: "instant",
-      })
+        behavior: 'instant',
+      });
     }
-  }, [])
+  }, []);
 
   useEffect(() => {
     if (messages.length > 0 && status === 'streaming' && containerRef.current) {
       containerRef.current.scrollTo({
         top: containerRef.current.scrollHeight,
-        behavior: "smooth",
-      })
+        behavior: 'smooth',
+      });
     }
-  }, [
-    messages,
-    status,
-  ])
+  }, [messages, status]);
 
   return (
     <>
       <div className="flex-1 relative">
-        <div ref={containerRef} className="space-y-6 absolute inset-0 overflow-y-scroll scrollbar scrollbar-thumb-rounded-full scrollbar-thumb-zinc-900 scrollbar-track-transparent">
-          {messages.map(message => {
+        <div
+          ref={containerRef}
+          className="space-y-6 absolute inset-0 overflow-y-scroll scrollbar scrollbar-thumb-rounded-full scrollbar-thumb-zinc-900 scrollbar-track-transparent"
+        >
+          {messages.map((message) => {
+            const fullMessage = useMemo(
+              () =>
+                message.parts
+                  .map((part) => {
+                    if (part.type === 'text') {
+                      return part.text;
+                    }
+                  })
+                  .join(','),
+              [message.parts],
+            );
+
             return (
               <div key={message.id} className="flex items-start gap-3">
                 {message.role === 'user' && (
@@ -58,52 +78,71 @@ export function Chat() {
                 )}
 
                 <div className="flex flex-col gap-4">
-                  {message.content && (
+                  {message.parts && (
                     <div className="flex-1 prose prose-invert prose-zinc prose-h1:text-2xl prose-h2:text-xl prose-h3:text-lg prose-h4:text-base prose-h5:text-sm prose-h6:text-xs">
-                      <Markdown>
-                        {message.content}
-                      </Markdown>
+                      <Markdown>{fullMessage}</Markdown>
                     </div>
                   )}
 
-                  {message.parts.map(part => {
-                    if (part.type !== 'tool-invocation') {
-                      return null
+                  {message.parts.map((part) => {
+                    if (
+                      part.type !== 'tool-githubProfile' &&
+                      part.type !== 'tool-httpFetch'
+                    ) {
+                      return null;
                     }
 
-                    if (part.toolInvocation.state === 'call') {
-                      switch (part.toolInvocation.toolName) {
-                        case 'githubProfile':
-                          return <ToolLoading key={part.toolInvocation.toolCallId} text="Carregando informações do GitHub..." />
-                        case 'httpFetch':
-                          return <ToolLoading key={part.toolInvocation.toolCallId} text="Realizando requisição HTTP..." />
-                      }
+                    switch (part.type) {
+                      case 'tool-githubProfile':
+                        return (
+                          <ToolLoading
+                            key={part.toolCallId}
+                            text="Carregando informações do GitHub..."
+                          />
+                        );
+                      case 'tool-httpFetch':
+                        return (
+                          <ToolLoading
+                            key={part.toolCallId}
+                            text="Realizando requisição HTTP..."
+                          />
+                        );
+                      default:
+                        break;
                     }
 
-                    if (part.toolInvocation.state === 'result') {
-                      switch (part.toolInvocation.toolName) {
-                        case 'githubProfile':
-                          return <GithubProfile key={part.toolInvocation.toolCallId} user={part.toolInvocation.result} />
+                    if (part.state === 'output-available') {
+                      switch (part.type) {
+                        case 'tool-githubProfile':
+                          return (
+                            <GithubProfile
+                              key={part.toolCallId}
+                              user={part.output}
+                            />
+                          );
                       }
                     }
                   })}
                 </div>
               </div>
-            )
+            );
           })}
 
           <div ref={bottomRef} />
         </div>
 
-        <ChatScrollToBottomButton containerRef={containerRef} scrollRef={bottomRef} />
+        <ChatScrollToBottomButton
+          containerRef={containerRef}
+          scrollRef={bottomRef}
+        />
       </div>
 
-      <MessageInput 
-        disabled={status === 'streaming' || status === 'submitted'} 
-        value={input} 
-        onValueChange={handleInputChange} 
-        onSubmit={handleSubmit} 
+      <MessageInput
+        disabled={status === 'streaming' || status === 'submitted'}
+        value={input}
+        onValueChange={(e) => setInput(e.target.value)}
+        onSubmit={handleSubmit}
       />
     </>
-  )
+  );
 }
